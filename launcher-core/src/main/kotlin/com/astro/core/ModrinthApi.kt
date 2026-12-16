@@ -87,12 +87,14 @@ class ModrinthApi(
             "This Modrinth version or one of its required dependencies is incompatible with ${profile.name}."
         }
         val dependencies = version.dependencies.filter { it.type == "required" }.flatMap { dependency ->
+            val pinnedVersionId = dependency.versionId
+            val requiredProjectId = dependency.projectId
             val resolved = when {
-                dependency.versionId != null -> getVersionById(dependency.versionId)
-                dependency.projectId != null -> getCompatibleVersionByProjectId(dependency.projectId, profile)
+                pinnedVersionId != null -> getVersionById(pinnedVersionId)
+                requiredProjectId != null -> getCompatibleVersionByProjectId(requiredProjectId, profile)
                 else -> error("A required Modrinth dependency has no project or version identifier.")
             }
-            require(dependency.projectId == null || resolved.projectId == dependency.projectId) {
+            require(requiredProjectId == null || resolved.projectId == requiredProjectId) {
                 "A required Modrinth dependency resolved to a different project than requested."
             }
             resolveInstallPlan(resolved, profile, visited)
