@@ -9,7 +9,7 @@ Astro Client contains two distinct client products selected from Astro Launcher'
 | Astro Bedwars | `astro-bedwars` | 1.8.9 | Forge | 8 | Legacy PvP and Bedwars players |
 | Astro Stabile | `astro-stabile` | 1.21.11 | Fabric | 21 | Modern Minecraft players |
 
-The profile IDs are also used as storage namespaces. `ProfileStorageLayout` resolves game files under `~/.astro-launcher/profiles/<id>/game`, mods under that profile's `game/mods`, and separate configuration, Java runtime configuration, and installation status files beside the game directory. All profile-specific paths are derived from the selected profile, preventing mods, configurations, and game files from crossing profile boundaries.
+The profile IDs are also used as storage namespaces. `LauncherDataDirectory` chooses the platform root. `ProfileStorageLayout` resolves game files under `<app-data>/profiles/<id>/game`, mods under that profile's `game/mods`, and separate configuration, Java runtime configuration, and installation status files beside the game directory. All profile-specific paths are derived from the selected profile, preventing mods, configurations, and game files from crossing profile boundaries.
 
 The launcher currently exposes profile selection and independent in-memory installation status for each profile. The path model establishes where each profile's configuration and status will be persisted; persistence and installation are future work. Play remains disabled until safe installation and launch workflows exist.
 
@@ -38,4 +38,7 @@ The Versions screen lists vanilla releases from Mojang's official manifest and d
 
 `ClientPackageInstaller` downloads the matching Astro JAR from the latest GitHub Release, validates the published SHA-256, and writes it atomically to the selected Astro profile's own `game/mods` directory. It does not install Minecraft or enable Play.
 
-`VanillaVersionCatalog` reads the official Mojang version manifest. `VanillaVersionInstaller` downloads the selected version's official client JAR into `~/.astro-launcher/vanilla/<version>/versions/<version>/`, then verifies the manifest's expected byte count and SHA-1 before keeping it. Each vanilla version has a separate directory. This is not a complete Minecraft installation: runtime libraries, assets, launch arguments, and Microsoft account authentication still need implementation before a downloaded vanilla version can launch.
+`VanillaVersionCatalog` reads the official Mojang version manifest. `VanillaVersionInstaller` downloads the selected version's official client JAR into `<app-data>/vanilla/<version>/versions/<version>/`, then verifies the manifest's expected byte count and SHA-1 before keeping it. Each vanilla version has a separate directory. This is not a complete Minecraft installation: runtime libraries, assets, launch arguments, and Microsoft account authentication still need implementation before a downloaded vanilla version can launch.
+# Desktop distribution
+
+Astro Launcher is packaged for Windows and Linux only. Compose's native distribution configuration creates a Windows EXE and Linux application image; GitHub Actions wraps the Linux image as an AppImage and Flatpak bundle. The app image includes its Java runtime. The Flatpak manifest grants network access for metadata and package downloads, graphics/display access for Compose Desktop, and a profile-owned application data folder. Platform data roots are selected by `LauncherDataDirectory`; each named client still has separate profile subdirectories. macOS distribution is intentionally not configured.

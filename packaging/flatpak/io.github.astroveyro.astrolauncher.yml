@@ -1,0 +1,32 @@
+app-id: io.github.astroveyro.astrolauncher
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: astro-launcher
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=xdg-data/astro-launcher:create
+modules:
+  - name: astro-launcher
+    buildsystem: simple
+    build-commands:
+      - install -d /app/lib/astro-launcher
+      - cp -a . /app/lib/astro-launcher/
+      - install -Dm755 astro-launcher.sh /app/bin/astro-launcher
+      - install -Dm644 io.github.astroveyro.astrolauncher.desktop /app/share/applications/io.github.astroveyro.astrolauncher.desktop
+      - install -Dm644 io.github.astroveyro.astrolauncher.svg /app/share/icons/hicolor/scalable/apps/io.github.astroveyro.astrolauncher.svg
+    sources:
+      - type: dir
+        path: dist/app
+      - type: file
+        path: astro-launcher.sh
+      - type: file
+        path: ../linux/io.github.astroveyro.astrolauncher.desktop
+        dest-filename: io.github.astroveyro.astrolauncher.desktop
+      - type: file
+        path: ../linux/io.github.astroveyro.astrolauncher.svg
+        dest-filename: io.github.astroveyro.astrolauncher.svg

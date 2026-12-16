@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Astro Launcher
+Comment=Your Minecraft. Your Universe.
+Exec=astro-launcher
+Icon=io.github.astroveyro.astrolauncher
+Terminal=false
+Type=Application
+Categories=Game;Utility;
+StartupNotify=true

@@ -20,7 +20,12 @@ compose.desktop {
         nativeDistributions {
             packageName = "Astro Launcher"
             packageVersion = "0.1.0"
-            targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dsi, org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi, org.jetbrains.compose.desktop.application.dsl.TargetFormat.Deb)
+            // CI creates the Windows EXE and Linux app image used for AppImage and Flatpak.
+            // macOS targets are deliberately omitted.
+            targetFormats(
+                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe,
+                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Deb,
+            )
         }
     }
 }

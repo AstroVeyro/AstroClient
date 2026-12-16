@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import com.astro.core.ClientPackageInstaller
+import com.astro.core.LauncherDataDirectory
 import com.astro.core.ProfileStorageLayout
 import com.astro.core.VanillaVersionCatalog
 import com.astro.core.VanillaVersionInstaller
@@ -24,7 +25,6 @@ import com.astro.core.Profiles
 import com.astro.models.ClientProfile
 import com.astro.models.InstallationStatus
 import com.astro.models.VanillaRelease
-import java.nio.file.Path
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,7 +102,7 @@ private fun LauncherApp() {
                         vanillaDownloadMessages[release.id] = "Downloading and verifying Minecraft ${release.id}..."
                         scope.launch {
                             try {
-                                val vanillaRoot = Path.of(System.getProperty("user.home"), ".astro-launcher", "vanilla")
+                                val vanillaRoot = LauncherDataDirectory.resolve().resolve("vanilla")
                                 val jarPath = withContext(Dispatchers.IO) { vanillaInstaller.downloadClientJar(release, vanillaRoot) }
                                 vanillaDownloadMessages[release.id] = "Downloaded official client JAR to $jarPath. Game libraries/assets and sign-in are still required before launch."
                             } catch (error: Exception) {
@@ -117,7 +117,7 @@ private fun LauncherApp() {
                         installationMessages[selectedProfile.id] = "Downloading and verifying ${selectedProfile.name}..."
                         scope.launch {
                             try {
-                                val layout = ProfileStorageLayout.forProfile(selectedProfile, Path.of(System.getProperty("user.home"), ".astro-launcher"))
+                                val layout = ProfileStorageLayout.forProfile(selectedProfile, LauncherDataDirectory.resolve())
                                 val installedPath = withContext(Dispatchers.IO) { packageInstaller.installLatest(selectedProfile, layout) }
                                 installationStatuses[selectedProfile.id] = InstallationStatus.CLIENT_PACKAGE_INSTALLED
                                 installationMessages[selectedProfile.id] = "Verified client package saved to $installedPath. Minecraft game files and sign-in are still required before Play can be enabled."
@@ -262,7 +262,7 @@ private fun InfoCard(title: String, body: String, modifier: Modifier = Modifier)
 
 @Composable
 private fun ProfileStorageSummary(profile: ClientProfile) {
-    val layout = ProfileStorageLayout.forProfile(profile, Path.of(System.getProperty("user.home"), ".astro-launcher"))
+    val layout = ProfileStorageLayout.forProfile(profile, LauncherDataDirectory.resolve())
     Spacer(Modifier.height(14.dp))
     Text("ISOLATED PROFILE STORAGE", color = accent, fontSize = 10.sp, letterSpacing = 1.2.sp)
     Text("Game: ${layout.gameDirectory}", color = muted, fontSize = 11.sp)
