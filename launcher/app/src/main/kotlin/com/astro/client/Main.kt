@@ -18,12 +18,15 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import com.astro.core.ClientPackageInstaller
 import com.astro.core.LauncherDataDirectory
+import com.astro.core.ModrinthApi
 import com.astro.core.ProfileStorageLayout
 import com.astro.core.VanillaVersionCatalog
 import com.astro.core.VanillaVersionInstaller
 import com.astro.core.Profiles
 import com.astro.models.ClientProfile
 import com.astro.models.InstallationStatus
+import com.astro.models.ModrinthModVersion
+import com.astro.models.ModrinthProject
 import com.astro.models.VanillaRelease
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,6 +62,7 @@ private fun LauncherApp() {
     val vanillaInstaller = remember { VanillaVersionInstaller(vanillaCatalog) }
     val vanillaVersions = remember { mutableStateListOf<VanillaRelease>() }
     val vanillaDownloadMessages = remember { mutableStateMapOf<String, String>() }
+    val addAstroToVanilla = remember { mutableStateMapOf<String, Boolean>() }
     var vanillaLoading by remember { mutableStateOf(false) }
     var vanillaCatalogMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(selected) {
@@ -96,15 +100,27 @@ private fun LauncherApp() {
                 vanillaLoading,
                 vanillaCatalogMessage,
                 vanillaDownloadMessages,
+                addAstroToVanilla,
                 onProfileChange = { profile = it },
-                onDownloadVanilla = { release ->
+                onDownloadVanilla = { release, addAstro ->
                     if (vanillaDownloadMessages[release.id]?.startsWith("Downloading") != true) {
                         vanillaDownloadMessages[release.id] = "Downloading and verifying Minecraft ${release.id}..."
                         scope.launch {
                             try {
                                 val vanillaRoot = LauncherDataDirectory.resolve().resolve("vanilla")
                                 val jarPath = withContext(Dispatchers.IO) { vanillaInstaller.downloadClientJar(release, vanillaRoot) }
-                                vanillaDownloadMessages[release.id] = "Downloaded official client JAR to $jarPath. Game libraries/assets and sign-in are still required before launch."
+                                val matchingProfile = Profiles.supported.firstOrNull { it.minecraftVersion == release.id }
+                                if (addAstro && matchingProfile != null) {
+                                    val instanceMods = vanillaRoot.resolve(release.id).resolve("mods")
+                                    try {
+                                        val packagePath = withContext(Dispatchers.IO) { packageInstaller.installLatest(matchingProfile, instanceMods, release.id) }
+                                        vanillaDownloadMessages[release.id] = "Downloaded Minecraft to $jarPath and verified ${matchingProfile.name} at $packagePath. Install its ${matchingProfile.loader.displayName} loader before using it."
+                                    } catch (error: Exception) {
+                                        vanillaDownloadMessages[release.id] = "Downloaded Minecraft to $jarPath, but the Astro package could not be added: ${error.message ?: error.javaClass.simpleName}"
+                                    }
+                                } else {
+                                    vanillaDownloadMessages[release.id] = "Downloaded official client JAR to $jarPath. Game libraries/assets and sign-in are still required before launch."
+                                }
                             } catch (error: Exception) {
                                 vanillaDownloadMessages[release.id] = "Download failed: ${error.message ?: error.javaClass.simpleName}"
                             }
@@ -146,15 +162,15 @@ private fun NavigationItem(destination: Destination, active: Boolean, onClick: (
 }
 
 @Composable
-private fun Screen(destination: Destination, selectedProfile: ClientProfile, installationStatus: InstallationStatus, installationStatuses: Map<String, InstallationStatus>, installationMessage: String?, vanillaVersions: List<VanillaRelease>, vanillaLoading: Boolean, vanillaCatalogMessage: String?, vanillaDownloadMessages: Map<String, String>, onProfileChange: (ClientProfile) -> Unit, onInstallPackage: (ClientProfile) -> Unit, onDownloadVanilla: (VanillaRelease) -> Unit) {
+private fun Screen(destination: Destination, selectedProfile: ClientProfile, installationStatus: InstallationStatus, installationStatuses: Map<String, InstallationStatus>, installationMessage: String?, vanillaVersions: List<VanillaRelease>, vanillaLoading: Boolean, vanillaCatalogMessage: String?, vanillaDownloadMessages: Map<String, String>, addAstroToVanilla: MutableMap<String, Boolean>, onProfileChange: (ClientProfile) -> Unit, onInstallPackage: (ClientProfile) -> Unit, onDownloadVanilla: (VanillaRelease, Boolean) -> Unit) {
     Column(Modifier.fillMaxSize().padding(34.dp)) {
         Text(destination.label.uppercase(), color = muted, fontSize = 11.sp, letterSpacing = 2.sp)
         Spacer(Modifier.height(24.dp))
         when (destination) {
             Destination.HOME -> HomeScreen(selectedProfile, installationStatus, installationMessage, onProfileChange, onInstallPackage)
-            Destination.MODS -> PlaceholderScreen("Discover mods", "Search and install compatible Modrinth projects in a future launcher phase.", "Modrinth integration is not connected yet.")
+            Destination.MODS -> ModrinthScreen(selectedProfile)
             Destination.MODPACKS -> PlaceholderScreen("Modpacks", "Browse curated modpacks and prepare a profile installation.", "Modpack browsing is not connected yet.")
-            Destination.VERSIONS -> VersionsScreen(selectedProfile, installationStatuses, vanillaVersions, vanillaLoading, vanillaCatalogMessage, vanillaDownloadMessages, onProfileChange, onDownloadVanilla)
+            Destination.VERSIONS -> VersionsScreen(selectedProfile, installationStatuses, vanillaVersions, vanillaLoading, vanillaCatalogMessage, vanillaDownloadMessages, addAstroToVanilla, onProfileChange, onDownloadVanilla)
             Destination.ACCOUNTS -> PlaceholderScreen("Accounts", "Manage game accounts after secure Microsoft sign-in is implemented.", "No account is signed in.")
             Destination.SETTINGS -> PlaceholderScreen("Launcher settings", "Configure memory, Java, resolution, game directory, theme, and language.", "Settings storage is not implemented yet.")
         }
@@ -203,7 +219,7 @@ private fun HomeScreen(profile: ClientProfile, installationStatus: InstallationS
 }
 
 @Composable
-private fun VersionsScreen(profile: ClientProfile, installationStatuses: Map<String, InstallationStatus>, vanillaVersions: List<VanillaRelease>, vanillaLoading: Boolean, vanillaCatalogMessage: String?, vanillaDownloadMessages: Map<String, String>, onProfileChange: (ClientProfile) -> Unit, onDownloadVanilla: (VanillaRelease) -> Unit) {
+private fun VersionsScreen(profile: ClientProfile, installationStatuses: Map<String, InstallationStatus>, vanillaVersions: List<VanillaRelease>, vanillaLoading: Boolean, vanillaCatalogMessage: String?, vanillaDownloadMessages: Map<String, String>, addAstroToVanilla: MutableMap<String, Boolean>, onProfileChange: (ClientProfile) -> Unit, onDownloadVanilla: (VanillaRelease, Boolean) -> Unit) {
     Text("Client profiles", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
     Text("Each client uses its own Minecraft and Java toolchain.", color = muted)
     Spacer(Modifier.height(20.dp))
@@ -231,8 +247,22 @@ private fun VersionsScreen(profile: ClientProfile, installationStatuses: Map<Str
                     Column(Modifier.weight(1f)) {
                         Text("Minecraft ${release.id}", color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text(vanillaDownloadMessages[release.id] ?: release.releaseTime.take(10), color = muted, fontSize = 11.sp)
+                        val astroProfile = Profiles.supported.firstOrNull { it.minecraftVersion == release.id }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = addAstroToVanilla[release.id] == true,
+                                onCheckedChange = { addAstroToVanilla[release.id] = it },
+                                enabled = astroProfile != null && vanillaDownloadMessages[release.id]?.startsWith("Downloading") != true,
+                            )
+                            Text(
+                                astroProfile?.let { "Add ${it.name} package (${it.loader.displayName} loader required)" }
+                                    ?: "No Astro Client package supports this version",
+                                color = if (astroProfile == null) muted else accent,
+                                fontSize = 10.sp,
+                            )
+                        }
                     }
-                    Button(onClick = { onDownloadVanilla(release) }, enabled = vanillaDownloadMessages[release.id]?.startsWith("Downloading") != true) {
+                    Button(onClick = { onDownloadVanilla(release, addAstroToVanilla[release.id] == true) }, enabled = vanillaDownloadMessages[release.id]?.startsWith("Downloading") != true) {
                         Text(if (vanillaDownloadMessages[release.id]?.startsWith("Downloading") == true) "Downloading" else if (vanillaDownloadMessages[release.id]?.startsWith("Downloaded") == true) "Downloaded" else "Download")
                     }
                 }
@@ -247,6 +277,110 @@ private fun PlaceholderScreen(title: String, description: String, status: String
     Text(description, color = muted)
     Spacer(Modifier.height(20.dp))
     InfoCard("FOUNDATION STATUS", status, Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun ModrinthScreen(profile: ClientProfile) {
+    val api = remember { ModrinthApi() }
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Search Modrinth for mods compatible with ${profile.loader.displayName} ${profile.minecraftVersion}.") }
+    val results = remember { mutableStateListOf<ModrinthProject>() }
+    var selectedProject by remember { mutableStateOf<ModrinthProject?>(null) }
+    var selectedVersion by remember { mutableStateOf<ModrinthModVersion?>(null) }
+
+    Text("Modrinth mods", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+    Text("Compatible with ${profile.name} • ${profile.loader.displayName} ${profile.minecraftVersion}", color = muted)
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it.take(100) },
+            label = { Text("Search mods") },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+        Button(enabled = !busy, onClick = {
+            busy = true
+            selectedProject = null
+            selectedVersion = null
+            scope.launch {
+                try {
+                    val found = withContext(Dispatchers.IO) { api.searchMods(query.trim(), profile) }
+                    results.clear()
+                    results.addAll(found)
+                    message = if (found.isEmpty()) "No compatible projects found." else "Found ${found.size} compatible projects."
+                } catch (error: Exception) {
+                    message = "Modrinth search failed: ${error.message ?: error.javaClass.simpleName}"
+                } finally {
+                    busy = false
+                }
+            }
+        }) { Text(if (busy) "Loading…" else "Search") }
+    }
+    Text(message, color = if (message.startsWith("Modrinth search failed")) Color(0xFFFF8B9C) else muted, fontSize = 12.sp)
+    Spacer(Modifier.height(10.dp))
+    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 430.dp)) {
+        items(results, key = { it.id }) { project ->
+            Surface(
+                onClick = {
+                    selectedProject = project
+                    selectedVersion = null
+                    busy = true
+                    scope.launch {
+                        try {
+                            selectedVersion = withContext(Dispatchers.IO) { api.latestCompatibleVersion(project, profile) }
+                            message = if (selectedVersion == null) "No compatible release is available for this profile." else "Compatible release selected. Review its license before installing."
+                        } catch (error: Exception) {
+                            message = "Could not load compatible release: ${error.message ?: error.javaClass.simpleName}"
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                color = if (selectedProject?.id == project.id) Color(0xFF24203D) else surface,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("✦  ${project.title}  ·  ${project.downloads} downloads", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(project.description, color = muted, fontSize = 11.sp, maxLines = 2)
+                }
+            }
+        }
+    }
+    selectedProject?.let { project ->
+        Spacer(Modifier.height(10.dp))
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.padding(14.dp)) {
+                Text(project.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Project: ${project.slug} • ${project.iconUrl?.let { "Icon available" } ?: "No icon"}", color = muted, fontSize = 11.sp)
+                Text(
+                    selectedVersion?.let { "Version ${it.versionNumber} • License ${it.license} • ${it.loaders.joinToString()}" }
+                        ?: "${if (busy) "Checking compatibility…" else "No compatible version selected"}",
+                    color = accent,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(enabled = !busy && selectedVersion != null, onClick = {
+                    val version = selectedVersion ?: return@Button
+                    busy = true
+                    scope.launch {
+                        try {
+                            val layout = ProfileStorageLayout.forProfile(profile, LauncherDataDirectory.resolve())
+                            val installed = withContext(Dispatchers.IO) { api.install(version, profile, layout) }
+                            message = "Installed ${version.fileName} and its required dependencies with SHA-512 verification. Main mod: $installed. License: ${version.license}."
+                        } catch (error: Exception) {
+                            message = "Mod install failed: ${error.message ?: error.javaClass.simpleName}"
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text("Install compatible mod") }
+            }
+        }
+    }
 }
 
 @Composable

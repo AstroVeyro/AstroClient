@@ -9,7 +9,7 @@ Astro Launcher provides two isolated client profiles:
 
 Each profile has a distinct internal ID and separate game, mods, configuration, Java runtime configuration, and installation status locations. Profile data is rooted under the operating system's Astro Launcher data directory at `profiles/<profile-id>/`; game and mod files never share a profile directory.
 
-The launcher currently provides profile selection and status placeholders. Game installation, actual launch, persistent settings, Microsoft authentication, and Modrinth integration are not implemented yet. The Play control stays disabled until the installation and launch workflow exists.
+The launcher provides profile selection, Modrinth mod search and compatible package installation, and vanilla client-JAR downloads. Complete game installation, loader setup for general vanilla versions, actual launch, persistent settings, and Microsoft authentication are not implemented yet. The Play control stays disabled until the installation and launch workflow exists.
 
 ## Project layout
 
@@ -47,7 +47,7 @@ To install a downloaded Flatpak bundle from a terminal:
 flatpak install --user --bundle AstroLauncher-Linux-x86_64.flatpak
 ```
 
-The build workflow publishes `launcher-v*` tags as new GitHub Releases. Push the first launcher build to `main` to publish `launcher-v0.1.0`; later releases use a new tag, for example `launcher-v0.2.0`.
+The build workflow publishes Astro Launcher packages and both Astro client JARs as GitHub Release assets. The 0.2.0 release is tagged `launcher-v0.2.0`; later releases use a new `launcher-v*` tag.
 
 Build Astro Stabile independently:
 
@@ -67,7 +67,11 @@ gradle build
 
 GitHub Actions builds both Astro client JARs separately. To publish downloadable client packages, push a tag such as `client-v0.1.0`; the workflow creates a GitHub Release with each JAR and its SHA-256 checksum. The launcher can download Astro client packages and individual vanilla client JARs, but it does not yet install or launch the complete Minecraft runtime.
 
-In Astro Launcher, **Versions** fetches Mojang's official release list and can download a version's client JAR into its own vanilla directory. It verifies the official SHA-1 and file size. This is only the client JAR download step: the complete libraries/assets setup and Microsoft sign-in flow are not implemented, so downloaded vanilla versions cannot be launched yet. Astro client package downloads are checksum-verified and saved to the selected Astro profile's own `mods` directory.
+In Astro Launcher, **Versions** fetches Mojang's official release list and can download a version's client JAR into its own vanilla directory. It verifies the official SHA-1 and file size. For Minecraft 1.8.9 or 1.21.11, users can also check **Add Astro Client package**; the launcher saves the matching verified mod JAR into that version's separate `mods` folder. This does not install Forge/Fabric or complete the game runtime, so the instance still cannot launch from Astro Launcher.
+
+**Mods** searches Modrinth using the official API, filters by the selected Astro profile's Minecraft version and loader, displays project and license information, resolves required dependencies, rejects declared incompatible dependencies, and verifies each JAR's SHA-512 before saving it to that profile's mod folder. Modrinth requests use an identifying User-Agent and handle API rate-limit responses.
+
+Astro Bedwars and Astro Stabile show the Astro star mark beside the local player's username in the in-game HUD. Other clients cannot see that mark from client-only code. Showing it beside player names for peers requires server-side support to relay a presence signal; ordinary Minecraft servers do not provide that feature.
 
 ## Platform packaging
 

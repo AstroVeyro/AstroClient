@@ -19,13 +19,19 @@ compose.desktop {
         mainClass = "com.astro.client.MainKt"
         nativeDistributions {
             packageName = "Astro Launcher"
-            packageVersion = "0.1.0"
+            packageVersion = "0.2.0"
             // CI creates the Windows EXE and Linux app image used for AppImage and Flatpak.
             // macOS targets are deliberately omitted.
             targetFormats(
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe,
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Deb,
             )
+            windows {
+                iconFile.set(project.file("../../packaging/icons/astro-icon.ico"))
+            }
+            linux {
+                iconFile.set(project.file("../../packaging/icons/astro-icon.png"))
+            }
         }
     }
 }

@@ -19,15 +19,22 @@ class ClientPackageInstaller(
         .build(),
 ) {
     fun installLatest(profile: ClientProfile, layout: ProfileStorageLayout): java.nio.file.Path {
+        return installLatest(profile, layout.modDirectory, profile.minecraftVersion)
+    }
+
+    fun installLatest(profile: ClientProfile, modDirectory: java.nio.file.Path, minecraftVersion: String): java.nio.file.Path {
         require(Profiles.supported.any { it.id == profile.id }) { "Unsupported Astro client profile: ${profile.id}" }
+        require(profile.minecraftVersion == minecraftVersion) {
+            "${profile.name} supports Minecraft ${profile.minecraftVersion}, not $minecraftVersion."
+        }
         val assetName = "${profile.id}.jar"
-        val baseUrl = "https://github.com/AstroVeyro/AstroClient/releases/latest/download"
+        val baseUrl = "https://github.com/AstroVeyro/AstroClient/releases/download/$CLIENT_RELEASE_TAG"
         val expectedHash = downloadText("$baseUrl/$assetName.sha256").trim()
         require(SHA256_PATTERN.matches(expectedHash)) { "The published checksum for $assetName is invalid." }
 
-        Files.createDirectories(layout.modDirectory)
-        val target = layout.modDirectory.resolve(assetName)
-        val temporary = Files.createTempFile(layout.modDirectory, ".$assetName-", ".part")
+        Files.createDirectories(modDirectory)
+        val target = modDirectory.resolve(assetName)
+        val temporary = Files.createTempFile(modDirectory, ".$assetName-", ".part")
         try {
             downloadVerifiedJar("$baseUrl/$assetName", temporary, expectedHash)
             try {
@@ -78,5 +85,6 @@ class ClientPackageInstaller(
     private companion object {
         val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
         const val MAX_PACKAGE_BYTES = 100L * 1024L * 1024L
+        const val CLIENT_RELEASE_TAG = "launcher-v0.2.0"
     }
 }

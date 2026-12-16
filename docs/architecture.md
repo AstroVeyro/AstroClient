@@ -30,7 +30,7 @@ The six routes are Home, Mods, Modpacks, Versions, Accounts, and Settings. Unimp
 
 ## Automated client builds
 
-`.github/workflows/build-client-packages.yml` builds Astro Stabile and Astro Bedwars independently on GitHub Actions using their matching Java and Gradle versions. Build artifacts are retained for 30 days for development runs. Pushing a tag such as `client-v0.1.0` publishes both JARs and SHA-256 files as a GitHub Release. These packages contain Astro client code only; they do not contain Minecraft game files. A launcher installer must download and verify the selected package, then place it only in that profile's mods directory.
+`.github/workflows/build-client-packages.yml` builds Astro Stabile and Astro Bedwars independently on GitHub Actions using their matching Java and Gradle versions. The launcher release workflow also builds both JARs, publishes their SHA-256 files, and attaches the assets alongside Windows/Linux packages. These packages contain Astro client code only; they do not contain Minecraft game files.
 
 The Versions screen lists vanilla releases from Mojang's official manifest and downloads their client JARs separately from Astro packages. The current launcher does not yet download all runtime libraries/assets or provide Microsoft sign-in, so vanilla versions cannot yet be launched from Astro Launcher.
 
@@ -39,6 +39,14 @@ The Versions screen lists vanilla releases from Mojang's official manifest and d
 `ClientPackageInstaller` downloads the matching Astro JAR from the latest GitHub Release, validates the published SHA-256, and writes it atomically to the selected Astro profile's own `game/mods` directory. It does not install Minecraft or enable Play.
 
 `VanillaVersionCatalog` reads the official Mojang version manifest. `VanillaVersionInstaller` downloads the selected version's official client JAR into `<app-data>/vanilla/<version>/versions/<version>/`, then verifies the manifest's expected byte count and SHA-1 before keeping it. Each vanilla version has a separate directory. This is not a complete Minecraft installation: runtime libraries, assets, launch arguments, and Microsoft account authentication still need implementation before a downloaded vanilla version can launch.
+
+## Modrinth integration
+
+`ModrinthApi` uses the official v2 API with an identifying User-Agent. Search facets constrain results to the active profile's loader and Minecraft version. Installation resolves required project/version dependencies, rejects declared incompatible projects, validates JAR file names and HTTPS URLs, then checks the Modrinth SHA-512 before atomically placing each JAR in the selected profile's mods directory. Project licenses are displayed before the user installs a project. Optional dependencies are not added automatically.
+
+## In-game watermark
+
+Astro Bedwars and Astro Stabile render the Astro star mark next to the local username using their respective Forge and Fabric HUD hooks. This is a local client overlay. Showing Astro presence beside other players' names requires a server-side component or a server protocol that relays presence messages; the client packages do not claim to make the badge visible on unmodified servers.
 # Desktop distribution
 
 Astro Launcher is packaged for Windows and Linux only. Compose's native distribution configuration creates a Windows EXE and Linux application image; GitHub Actions wraps the Linux image as an AppImage and Flatpak bundle. The app image includes its Java runtime. The Flatpak manifest grants network access for metadata and package downloads, graphics/display access for Compose Desktop, and a profile-owned application data folder. Platform data roots are selected by `LauncherDataDirectory`; each named client still has separate profile subdirectories. macOS distribution is intentionally not configured.
