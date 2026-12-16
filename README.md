@@ -50,3 +50,10 @@ Build Astro Bedwars independently using Gradle 2.14.1 and JDK 8:
 cd clients/astro-bedwars
 gradle build
 ```
+
+## Automated client builds
+
+GitHub Actions builds both Astro client JARs separately. To publish downloadable client packages, push a tag such as `client-v0.1.0`; the workflow creates a GitHub Release with each JAR and its SHA-256 checksum. The launcher can download Astro client packages and individual vanilla client JARs, but it does not yet install or launch the complete Minecraft runtime.
+
+In Astro Launcher, **Versions** fetches Mojang's official release list and can download a version's client JAR into its own vanilla directory. It verifies the official SHA-1 and file size. This is only the client JAR download step: the complete libraries/assets setup and Microsoft sign-in flow are not implemented, so downloaded vanilla versions cannot be launched yet. Astro client package downloads are checksum-verified and saved to the selected Astro profile's own `mods` directory.
+

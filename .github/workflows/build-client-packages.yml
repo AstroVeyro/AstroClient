@@ -1,0 +1,91 @@
+name: Build Astro client packages
+
+on:
+  push:
+    branches: [main]
+    tags: ["client-v*"]
+    paths-ignore:
+      - "**/*.md"
+  pull_request:
+    paths:
+      - "clients/**"
+      - ".github/workflows/build-client-packages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.client }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - client: astro-stabile
+            java: "21"
+            gradle: "9.8.2"
+          - client: astro-bedwars
+            java: "8"
+            gradle: "2.14.1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Java ${{ matrix.java }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Set up Gradle ${{ matrix.gradle }}
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: ${{ matrix.gradle }}
+
+      - name: Build client package
+        working-directory: clients/${{ matrix.client }}
+        run: gradle --no-daemon clean build
+
+      - name: Stage client package
+        working-directory: clients/${{ matrix.client }}
+        shell: bash
+        run: |
+          mapfile -t jars < <(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | sort)
+          if [[ "${#jars[@]}" -ne 1 ]]; then
+            printf 'Expected one distributable JAR, found %s\n' "${#jars[@]}" >&2
+            printf '%s\n' "${jars[@]}" >&2
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/dist/${{ matrix.client }}"
+          cp "${jars[0]}" "$GITHUB_WORKSPACE/dist/${{ matrix.client }}/${{ matrix.client }}.jar"
+          sha256sum "$GITHUB_WORKSPACE/dist/${{ matrix.client }}/${{ matrix.client }}.jar" | cut -d' ' -f1 > "$GITHUB_WORKSPACE/dist/${{ matrix.client }}/${{ matrix.client }}.jar.sha256"
+
+      - name: Upload built package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.client }}
+          path: dist/${{ matrix.client }}/*
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish client packages
+    if: startsWith(github.ref, 'refs/tags/client-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release create "$RELEASE_TAG" dist/astro-stabile/* dist/astro-bedwars/* --title "Astro Client $RELEASE_TAG" --generate-notes

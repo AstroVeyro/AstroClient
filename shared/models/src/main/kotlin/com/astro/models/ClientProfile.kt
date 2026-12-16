@@ -3,7 +3,8 @@ package com.astro.models
 enum class ModLoader(val displayName: String) { FABRIC("Fabric"), FORGE("Forge") }
 
 enum class InstallationStatus(val displayName: String) {
-    NOT_INSTALLED("Not installed"), INSTALLING("Installing"), INSTALLED("Installed"), FAILED("Install failed")
+    NOT_INSTALLED("Not downloaded"), DOWNLOADING_PACKAGE("Downloading client package"),
+    CLIENT_PACKAGE_INSTALLED("Client package ready"), FAILED("Package download failed")
 }
 
 data class ClientProfile(
@@ -21,3 +22,9 @@ data class ClientProfile(
         require(targetAudience.isNotBlank())
     }
 }
+
+data class VanillaRelease(
+    val id: String,
+    val releaseTime: String,
+    val metadataUrl: String,
+)

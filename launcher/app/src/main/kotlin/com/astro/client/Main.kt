@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,11 +16,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import com.astro.core.ClientPackageInstaller
 import com.astro.core.ProfileStorageLayout
+import com.astro.core.VanillaVersionCatalog
+import com.astro.core.VanillaVersionInstaller
 import com.astro.core.Profiles
 import com.astro.models.ClientProfile
 import com.astro.models.InstallationStatus
+import com.astro.models.VanillaRelease
 import java.nio.file.Path
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val background = Color(0xFF090B18)
 private val surface = Color(0xFF14182B)
@@ -43,6 +52,28 @@ private fun LauncherApp() {
     var selected by remember { mutableStateOf(Destination.HOME) }
     var profile by remember { mutableStateOf(Profiles.supported.first()) }
     val installationStatuses = remember { mutableStateMapOf(*Profiles.supported.map { it.id to InstallationStatus.NOT_INSTALLED }.toTypedArray()) }
+    val installationMessages = remember { mutableStateMapOf<String, String>() }
+    val scope = rememberCoroutineScope()
+    val packageInstaller = remember { ClientPackageInstaller() }
+    val vanillaCatalog = remember { VanillaVersionCatalog() }
+    val vanillaInstaller = remember { VanillaVersionInstaller(vanillaCatalog) }
+    val vanillaVersions = remember { mutableStateListOf<VanillaRelease>() }
+    val vanillaDownloadMessages = remember { mutableStateMapOf<String, String>() }
+    var vanillaLoading by remember { mutableStateOf(false) }
+    var vanillaCatalogMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(selected) {
+        if (selected == Destination.VERSIONS && vanillaVersions.isEmpty() && !vanillaLoading) {
+            vanillaLoading = true
+            try {
+                vanillaVersions.addAll(withContext(Dispatchers.IO) { vanillaCatalog.fetchReleases() })
+                vanillaCatalogMessage = "Loaded ${vanillaVersions.size} official Minecraft releases."
+            } catch (error: Exception) {
+                vanillaCatalogMessage = "Could not load Mojang's version list: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                vanillaLoading = false
+            }
+        }
+    }
     Row(Modifier.fillMaxSize().background(background)) {
         Column(Modifier.width(226.dp).fillMaxHeight().background(Color(0xFF0D1020)).padding(20.dp)) {
             Text("✦ ASTRO", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
@@ -55,7 +86,49 @@ private fun LauncherApp() {
             Text("ASTRO CLIENT  •  FOUNDATION", color = muted, fontSize = 9.sp)
         }
         AnimatedContent(selected, modifier = Modifier.fillMaxSize(), label = "destination") { destination ->
-            Screen(destination, profile, installationStatuses[profile.id] ?: InstallationStatus.NOT_INSTALLED, installationStatuses, onProfileChange = { profile = it })
+            Screen(
+                destination,
+                profile,
+                installationStatuses[profile.id] ?: InstallationStatus.NOT_INSTALLED,
+                installationStatuses,
+                installationMessages[profile.id],
+                vanillaVersions,
+                vanillaLoading,
+                vanillaCatalogMessage,
+                vanillaDownloadMessages,
+                onProfileChange = { profile = it },
+                onDownloadVanilla = { release ->
+                    if (vanillaDownloadMessages[release.id]?.startsWith("Downloading") != true) {
+                        vanillaDownloadMessages[release.id] = "Downloading and verifying Minecraft ${release.id}..."
+                        scope.launch {
+                            try {
+                                val vanillaRoot = Path.of(System.getProperty("user.home"), ".astro-launcher", "vanilla")
+                                val jarPath = withContext(Dispatchers.IO) { vanillaInstaller.downloadClientJar(release, vanillaRoot) }
+                                vanillaDownloadMessages[release.id] = "Downloaded official client JAR to $jarPath. Game libraries/assets and sign-in are still required before launch."
+                            } catch (error: Exception) {
+                                vanillaDownloadMessages[release.id] = "Download failed: ${error.message ?: error.javaClass.simpleName}"
+                            }
+                        }
+                    }
+                },
+                onInstallPackage = { selectedProfile ->
+                    if (installationStatuses[selectedProfile.id] != InstallationStatus.DOWNLOADING_PACKAGE) {
+                        installationStatuses[selectedProfile.id] = InstallationStatus.DOWNLOADING_PACKAGE
+                        installationMessages[selectedProfile.id] = "Downloading and verifying ${selectedProfile.name}..."
+                        scope.launch {
+                            try {
+                                val layout = ProfileStorageLayout.forProfile(selectedProfile, Path.of(System.getProperty("user.home"), ".astro-launcher"))
+                                val installedPath = withContext(Dispatchers.IO) { packageInstaller.installLatest(selectedProfile, layout) }
+                                installationStatuses[selectedProfile.id] = InstallationStatus.CLIENT_PACKAGE_INSTALLED
+                                installationMessages[selectedProfile.id] = "Verified client package saved to $installedPath. Minecraft game files and sign-in are still required before Play can be enabled."
+                            } catch (error: Exception) {
+                                installationStatuses[selectedProfile.id] = InstallationStatus.FAILED
+                                installationMessages[selectedProfile.id] = "${error.message ?: error.javaClass.simpleName}"
+                            }
+                        }
+                    }
+                },
+            )
         }
     }
 }
@@ -73,15 +146,15 @@ private fun NavigationItem(destination: Destination, active: Boolean, onClick: (
 }
 
 @Composable
-private fun Screen(destination: Destination, selectedProfile: ClientProfile, installationStatus: InstallationStatus, installationStatuses: Map<String, InstallationStatus>, onProfileChange: (ClientProfile) -> Unit) {
+private fun Screen(destination: Destination, selectedProfile: ClientProfile, installationStatus: InstallationStatus, installationStatuses: Map<String, InstallationStatus>, installationMessage: String?, vanillaVersions: List<VanillaRelease>, vanillaLoading: Boolean, vanillaCatalogMessage: String?, vanillaDownloadMessages: Map<String, String>, onProfileChange: (ClientProfile) -> Unit, onInstallPackage: (ClientProfile) -> Unit, onDownloadVanilla: (VanillaRelease) -> Unit) {
     Column(Modifier.fillMaxSize().padding(34.dp)) {
         Text(destination.label.uppercase(), color = muted, fontSize = 11.sp, letterSpacing = 2.sp)
         Spacer(Modifier.height(24.dp))
         when (destination) {
-            Destination.HOME -> HomeScreen(selectedProfile, installationStatus, onProfileChange)
+            Destination.HOME -> HomeScreen(selectedProfile, installationStatus, installationMessage, onProfileChange, onInstallPackage)
             Destination.MODS -> PlaceholderScreen("Discover mods", "Search and install compatible Modrinth projects in a future launcher phase.", "Modrinth integration is not connected yet.")
             Destination.MODPACKS -> PlaceholderScreen("Modpacks", "Browse curated modpacks and prepare a profile installation.", "Modpack browsing is not connected yet.")
-            Destination.VERSIONS -> VersionsScreen(selectedProfile, installationStatuses, onProfileChange)
+            Destination.VERSIONS -> VersionsScreen(selectedProfile, installationStatuses, vanillaVersions, vanillaLoading, vanillaCatalogMessage, vanillaDownloadMessages, onProfileChange, onDownloadVanilla)
             Destination.ACCOUNTS -> PlaceholderScreen("Accounts", "Manage game accounts after secure Microsoft sign-in is implemented.", "No account is signed in.")
             Destination.SETTINGS -> PlaceholderScreen("Launcher settings", "Configure memory, Java, resolution, game directory, theme, and language.", "Settings storage is not implemented yet.")
         }
@@ -89,7 +162,7 @@ private fun Screen(destination: Destination, selectedProfile: ClientProfile, ins
 }
 
 @Composable
-private fun HomeScreen(profile: ClientProfile, installationStatus: InstallationStatus, onProfileChange: (ClientProfile) -> Unit) {
+private fun HomeScreen(profile: ClientProfile, installationStatus: InstallationStatus, installationMessage: String?, onProfileChange: (ClientProfile) -> Unit, onInstallPackage: (ClientProfile) -> Unit) {
     Text("Your Minecraft. Your Universe.", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
     Text("A new home for your Minecraft worlds.", color = muted, fontSize = 14.sp)
     Spacer(Modifier.height(28.dp))
@@ -107,34 +180,62 @@ private fun HomeScreen(profile: ClientProfile, installationStatus: InstallationS
                 }
             }
             ProfileStorageSummary(profile)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = { onInstallPackage(profile) },
+                enabled = installationStatus != InstallationStatus.DOWNLOADING_PACKAGE,
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text(if (installationStatus == InstallationStatus.DOWNLOADING_PACKAGE) "DOWNLOADING..." else "DOWNLOAD ASTRO CLIENT PACKAGE")
+            }
+            installationMessage?.let { Text(it, color = if (installationStatus == InstallationStatus.FAILED) Color(0xFFFF8B9C) else muted, fontSize = 11.sp) }
+            Spacer(Modifier.height(14.dp))
             Button(onClick = {}, enabled = false, modifier = Modifier.height(48.dp), shape = RoundedCornerShape(12.dp)) {
-                Text("PLAY  •  INSTALLATION NOT READY", fontWeight = FontWeight.Bold)
+                Text("PLAY  •  GAME INSTALL / SIGN-IN NOT READY", fontWeight = FontWeight.Bold)
             }
         }
     }
     Spacer(Modifier.height(18.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        InfoCard("INSTALLATION STATUS", installationStatus.displayName, Modifier.weight(1f))
+        InfoCard("CLIENT PACKAGE STATUS", installationStatus.displayName, Modifier.weight(1f))
         InfoCard("NEWS", "Updates will appear here", Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun VersionsScreen(profile: ClientProfile, installationStatuses: Map<String, InstallationStatus>, onProfileChange: (ClientProfile) -> Unit) {
+private fun VersionsScreen(profile: ClientProfile, installationStatuses: Map<String, InstallationStatus>, vanillaVersions: List<VanillaRelease>, vanillaLoading: Boolean, vanillaCatalogMessage: String?, vanillaDownloadMessages: Map<String, String>, onProfileChange: (ClientProfile) -> Unit, onDownloadVanilla: (VanillaRelease) -> Unit) {
     Text("Client profiles", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
     Text("Each client uses its own Minecraft and Java toolchain.", color = muted)
     Spacer(Modifier.height(20.dp))
     Profiles.supported.forEach { candidate ->
-        Card(Modifier.fillMaxWidth().padding(bottom = 12.dp), colors = CardDefaults.cardColors(containerColor = surface)) {
-            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = surface)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(candidate.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text("Minecraft ${candidate.minecraftVersion} • ${candidate.loader.displayName} • Java ${candidate.javaMajorVersion}", color = muted)
                     Text("${if (candidate == profile) "Selected • " else ""}${installationStatuses[candidate.id]?.displayName ?: InstallationStatus.NOT_INSTALLED.displayName}", color = accent, fontSize = 12.sp)
-                    Text(candidate.targetAudience, color = muted, fontSize = 12.sp)
                 }
                 OutlinedButton(onClick = { onProfileChange(candidate) }) { Text(if (candidate == profile) "Selected" else "Select") }
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("Vanilla Minecraft releases", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    Text("Versions come from Mojang's official manifest and download into separate vanilla folders.", color = muted, fontSize = 12.sp)
+    vanillaCatalogMessage?.let { Text(it, color = if (it.startsWith("Could not")) Color(0xFFFF8B9C) else muted, fontSize = 11.sp) }
+    if (vanillaLoading && vanillaVersions.isEmpty()) Text("Loading Minecraft releases...", color = accent)
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+        items(vanillaVersions) { release ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 3.dp), colors = CardDefaults.cardColors(containerColor = surface)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Minecraft ${release.id}", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(vanillaDownloadMessages[release.id] ?: release.releaseTime.take(10), color = muted, fontSize = 11.sp)
+                    }
+                    Button(onClick = { onDownloadVanilla(release) }, enabled = vanillaDownloadMessages[release.id]?.startsWith("Downloading") != true) {
+                        Text(if (vanillaDownloadMessages[release.id]?.startsWith("Downloading") == true) "Downloading" else if (vanillaDownloadMessages[release.id]?.startsWith("Downloaded") == true) "Downloaded" else "Download")
+                    }
+                }
             }
         }
     }

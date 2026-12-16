@@ -27,3 +27,15 @@ The root Gradle build owns the JVM launcher only. Its Compose Desktop UI depends
 - `shared/theme`: shared palette values.
 
 The six routes are Home, Mods, Modpacks, Versions, Accounts, and Settings. Unimplemented routes state their status. Microsoft sign-in must use a supported OAuth flow and secure OS credential storage; the foundation does not claim to authenticate. Modrinth work should use its official API, confirm loader and game-version compatibility, validate downloaded content, and honor project licensing. Minecraft game files must come from an authorized installation flow and must not be redistributed.
+
+## Automated client builds
+
+`.github/workflows/build-client-packages.yml` builds Astro Stabile and Astro Bedwars independently on GitHub Actions using their matching Java and Gradle versions. Build artifacts are retained for 30 days for development runs. Pushing a tag such as `client-v0.1.0` publishes both JARs and SHA-256 files as a GitHub Release. These packages contain Astro client code only; they do not contain Minecraft game files. A launcher installer must download and verify the selected package, then place it only in that profile's mods directory.
+
+The Versions screen lists vanilla releases from Mojang's official manifest and downloads their client JARs separately from Astro packages. The current launcher does not yet download all runtime libraries/assets or provide Microsoft sign-in, so vanilla versions cannot yet be launched from Astro Launcher.
+
+## Download boundaries
+
+`ClientPackageInstaller` downloads the matching Astro JAR from the latest GitHub Release, validates the published SHA-256, and writes it atomically to the selected Astro profile's own `game/mods` directory. It does not install Minecraft or enable Play.
+
+`VanillaVersionCatalog` reads the official Mojang version manifest. `VanillaVersionInstaller` downloads the selected version's official client JAR into `~/.astro-launcher/vanilla/<version>/versions/<version>/`, then verifies the manifest's expected byte count and SHA-1 before keeping it. Each vanilla version has a separate directory. This is not a complete Minecraft installation: runtime libraries, assets, launch arguments, and Microsoft account authentication still need implementation before a downloaded vanilla version can launch.
