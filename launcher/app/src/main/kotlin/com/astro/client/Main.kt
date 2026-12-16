@@ -69,7 +69,7 @@ private fun LauncherApp() {
     val scope = rememberCoroutineScope()
     val packageInstaller = remember { ClientPackageInstaller() }
     val authenticator = remember { MicrosoftMinecraftAuthenticator() }
-    var microsoftClientId by remember { mutableStateOf(System.getenv("ASTRO_MICROSOFT_CLIENT_ID").orEmpty()) }
+    var microsoftClientId by remember { mutableStateOf(System.getenv("ASTRO_MICROSOFT_CLIENT_ID")?.takeIf(String::isNotBlank) ?: "475199e3-330c-4866-b104-825f81931722") }
     var minecraftAccount by remember { mutableStateOf<MicrosoftMinecraftAuthenticator.MinecraftAccount?>(null) }
     var accountMessage by remember { mutableStateOf("Sign in with Microsoft to verify Minecraft: Java Edition ownership.") }
     var signingIn by remember { mutableStateOf(false) }

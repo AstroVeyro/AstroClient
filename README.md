@@ -82,7 +82,7 @@ Astro Bedwars and Astro Stabile show the Astro star mark beside the local player
 
 ## Microsoft sign-in setup
 
-Astro uses Microsoft device-code sign-in, Xbox Live and XSTS token exchange, and Minecraft Services profile and Java Edition entitlement checks. Register an app in Microsoft Entra that supports personal Microsoft accounts, enable public client/device-code authentication, then enter its Application (client) ID on the Accounts screen. A client secret is not needed and must not be entered. You can also set `ASTRO_MICROSOFT_CLIENT_ID` before starting the launcher to prefill the field.
+Astro uses Microsoft device-code sign-in, Xbox Live and XSTS token exchange, and Minecraft Services profile and Java Edition entitlement checks. Register an app in Microsoft Entra that supports personal Microsoft accounts, enable public client/device-code authentication, then enter its Application (client) ID on the Accounts screen. A client secret is not needed and must not be entered. The Accounts field is prefilled with the configured client ID; set `ASTRO_MICROSOFT_CLIENT_ID` before starting the launcher to override it when developing with another registration.
 
 The Minecraft access token remains in process memory only and is cleared by sign-out or closing Astro Launcher. Passwords and tokens are not written to configuration files. Full game launching is not enabled yet, so sign-in currently verifies the account and displays its Minecraft profile.
 
