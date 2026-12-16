@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "astro_stabile",
+  "version": "${version}",
+  "name": "Astro Stabile",
+  "description": "The Astro Stabile foundation for Minecraft 1.21.11.",
+  "authors": ["Astro Stabile"],
+  "environment": "client",
+  "entrypoints": { "client": ["com.astro.stabile.AstroStabileClient"] },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
