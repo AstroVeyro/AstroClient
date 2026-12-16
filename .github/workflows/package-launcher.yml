@@ -27,10 +27,11 @@ jobs:
       - name: Stage Windows installer
         shell: pwsh
         run: |
-          $runtimeJava = Get-ChildItem launcher/app/build/compose/binaries -Recurse -Filter 'java.exe' | Select-Object -First 1
-          if (-not $runtimeJava) { throw 'Compose did not bundle a Java runtime.' }
-          $modules = & $runtimeJava.FullName --list-modules
-          if ($LASTEXITCODE -ne 0 -or -not ($modules | Select-String '^java.net.http@')) {
+          $runtimeModules = 'launcher/app/build/compose/binaries/main-release/app/Astro Launcher/lib/runtime/lib/modules'
+          if (-not (Test-Path $runtimeModules)) { throw 'Compose did not bundle a Java runtime image.' }
+          $jimage = Join-Path $env:JAVA_HOME 'bin/jimage.exe'
+          $runtimeClasses = & $jimage list $runtimeModules
+          if ($LASTEXITCODE -ne 0 -or -not ($runtimeClasses | Select-String 'java/net/http/HttpClient.class')) {
             throw 'The packaged Windows Java runtime does not include java.net.http.'
           }
           $exe = Get-ChildItem launcher/app/build/compose/binaries/main-release/exe -Recurse -Filter '*.exe' | Select-Object -First 1
@@ -82,13 +83,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool.AppImage"
           mkdir -p dist/linux
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$RUNNER_TEMP/appimagetool.AppImage" "$appdir" "$RUNNER_TEMP/AstroLauncher-Linux-x86_64.AppImage"
-          runtime_java="$(find "$appdir" -path '*/bin/java' -print -quit)"
-          if [[ -z "$runtime_java" ]]; then
-            find "$appdir" -maxdepth 5 -type f -print >&2
-            echo 'The packaged Java runtime launcher was not found.' >&2
-            exit 1
-          fi
-          if ! "$runtime_java" --list-modules | grep -q '^java.net.http@'; then
+          runtime_modules="$appdir/lib/runtime/lib/modules"
+          if [[ ! -f "$runtime_modules" ]] || ! "$JAVA_HOME/bin/jimage" list "$runtime_modules" | grep -q 'java/net/http/HttpClient.class'; then
             echo 'The packaged Java runtime does not include java.net.http.' >&2
             exit 1
           fi
