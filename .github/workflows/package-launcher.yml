@@ -140,11 +140,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           if ! gh release view launcher-v0.1.0 >/dev/null 2>&1; then
-            gh release create launcher-v0.1.0 dist/windows/* dist/linux/* dist/SHA256SUMS \
+            gh release create launcher-v0.1.0 dist/*/* dist/SHA256SUMS \
               --title 'Astro Launcher 0.1.0' \
               --notes 'Initial Windows and Linux packages for Astro Launcher. Windows: EXE installer. Linux: AppImage and Flatpak bundle. No macOS package is provided.'
           else
-            echo 'launcher-v0.1.0 already exists; use a new launcher-v* tag to publish another release.'
+            gh release upload launcher-v0.1.0 dist/*/* dist/SHA256SUMS --clobber
           fi
       - name: Publish tagged package release
         if: startsWith(github.ref, 'refs/tags/launcher-v')
@@ -153,5 +153,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" dist/windows/* dist/linux/* dist/SHA256SUMS \
+          gh release create "$RELEASE_TAG" dist/*/* dist/SHA256SUMS \
             --title "Astro Launcher ${RELEASE_TAG#launcher-v}" --generate-notes
