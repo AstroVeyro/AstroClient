@@ -24,7 +24,7 @@ The launcher currently provides profile selection and status placeholders. Game 
 ## Requirements
 
 - JDK 21 and Gradle 8.13 or compatible for the launcher.
-- JDK 21 and Gradle 9.8.2 for Astro Stabile's current Fabric example configuration.
+- JDK 21 and Gradle 9.8.2 for Astro Stabile (Loom 1.14.10).
 - JDK 8 and legacy Gradle 2.14.1 for Astro Bedwars. ForgeGradle 2.1 is intentionally isolated because it is not compatible with the modern root build.
 
 The repository does not include wrapper binaries yet. Install the matching Gradle version or generate wrapper scripts in each build environment once the toolchains are available. Select the right JDK for each build; never build Astro Bedwars with Java 21.

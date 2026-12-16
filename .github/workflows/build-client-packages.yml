@@ -39,10 +39,22 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
 
-      - name: Set up Gradle ${{ matrix.gradle }}
+      - name: Set up modern Gradle ${{ matrix.gradle }}
+        if: matrix.client == 'astro-stabile'
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: ${{ matrix.gradle }}
+
+      - name: Install legacy Gradle ${{ matrix.gradle }}
+        if: matrix.client == 'astro-bedwars'
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/gradle-${{ matrix.gradle }}-bin.zip"
+          curl --fail --location --silent --show-error --output "$archive" "https://services.gradle.org/distributions/gradle-${{ matrix.gradle }}-bin.zip"
+          curl --fail --location --silent --show-error "https://services.gradle.org/distributions/gradle-${{ matrix.gradle }}-bin.zip.sha256" --output "$archive.sha256"
+          printf '%s  %s\n' "$(cat "$archive.sha256")" "$archive" | sha256sum --check --status
+          unzip -q "$archive" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-${{ matrix.gradle }}/bin" >> "$GITHUB_PATH"
 
       - name: Build client package
         working-directory: clients/${{ matrix.client }}
