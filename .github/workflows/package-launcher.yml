@@ -27,11 +27,19 @@ jobs:
       - name: Stage Windows installer
         shell: pwsh
         run: |
-          $runtimeModules = 'launcher/app/build/compose/binaries/main-release/app/Astro Launcher/lib/runtime/lib/modules'
-          if (-not (Test-Path $runtimeModules)) { throw 'Compose did not bundle a Java runtime image.' }
+          $runtimeRoot = 'launcher/app/build/compose/binaries/main-release/app'
+          $runtimeImages = Get-ChildItem $runtimeRoot -Recurse -File -Filter 'modules'
+          if (-not $runtimeImages) { throw 'Compose did not bundle a Java runtime image.' }
           $jimage = Join-Path $env:JAVA_HOME 'bin/jimage.exe'
-          $runtimeClasses = & $jimage list $runtimeModules
-          if ($LASTEXITCODE -ne 0 -or -not ($runtimeClasses | Select-String 'java/net/http/HttpClient.class')) {
+          $httpClientIncluded = $false
+          foreach ($runtimeImage in $runtimeImages) {
+            $runtimeClasses = & $jimage list $runtimeImage.FullName
+            if ($LASTEXITCODE -eq 0 -and ($runtimeClasses | Select-String 'java/net/http/HttpClient.class')) {
+              $httpClientIncluded = $true
+              break
+            }
+          }
+          if (-not $httpClientIncluded) {
             throw 'The packaged Windows Java runtime does not include java.net.http.'
           }
           $exe = Get-ChildItem launcher/app/build/compose/binaries/main-release/exe -Recurse -Filter '*.exe' | Select-Object -First 1
