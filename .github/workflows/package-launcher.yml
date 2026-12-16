@@ -27,7 +27,13 @@ jobs:
       - name: Stage Windows installer
         shell: pwsh
         run: |
-          $exe = Get-ChildItem launcher/app/build/compose/binaries -Recurse -Filter '*.exe' | Select-Object -First 1
+          $runtimeJava = Get-ChildItem launcher/app/build/compose/binaries -Recurse -Filter 'java.exe' | Select-Object -First 1
+          if (-not $runtimeJava) { throw 'Compose did not bundle a Java runtime.' }
+          $modules = & $runtimeJava.FullName --list-modules
+          if ($LASTEXITCODE -ne 0 -or -not ($modules | Select-String '^java.net.http@')) {
+            throw 'The packaged Windows Java runtime does not include java.net.http.'
+          }
+          $exe = Get-ChildItem launcher/app/build/compose/binaries/main-release/exe -Recurse -Filter '*.exe' | Select-Object -First 1
           if (-not $exe) { throw 'Compose did not produce a Windows EXE.' }
           New-Item -ItemType Directory -Force dist/windows | Out-Null
           Copy-Item $exe.FullName dist/windows/AstroLauncher-Windows-x86_64.exe
@@ -76,8 +82,13 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool.AppImage"
           mkdir -p dist/linux
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$RUNNER_TEMP/appimagetool.AppImage" "$appdir" "$RUNNER_TEMP/AstroLauncher-Linux-x86_64.AppImage"
-          runtime_java="$appdir/lib/runtime/bin/java"
-          if [[ ! -x "$runtime_java" ]] || ! "$runtime_java" --list-modules | grep -q '^java.net.http@'; then
+          runtime_java="$(find "$appdir" -path '*/bin/java' -print -quit)"
+          if [[ -z "$runtime_java" ]]; then
+            find "$appdir" -maxdepth 5 -type f -print >&2
+            echo 'The packaged Java runtime launcher was not found.' >&2
+            exit 1
+          fi
+          if ! "$runtime_java" --list-modules | grep -q '^java.net.http@'; then
             echo 'The packaged Java runtime does not include java.net.http.' >&2
             exit 1
           fi

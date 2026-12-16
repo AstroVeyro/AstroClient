@@ -20,8 +20,8 @@ compose.desktop {
         nativeDistributions {
             packageName = "Astro Launcher"
             packageVersion = "0.2.1"
-            // Compose's jlink analysis can miss modules used through launcher-core.
-            modules("java.net.http")
+            // Compose's jlink analysis can miss modules referenced by launcher-core.
+            includeAllModules = true
             // CI creates the Windows EXE and Linux app image used for AppImage and Flatpak.
             // macOS targets are deliberately omitted.
             targetFormats(
