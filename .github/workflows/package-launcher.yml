@@ -23,7 +23,7 @@ jobs:
         with:
           gradle-version: '9.8.2'
       - name: Build Windows installer
-        run: gradle --no-daemon :launcher:app:packageReleaseExe
+        run: gradle --no-daemon :launcher:app:createReleaseDistributable :launcher:app:packageReleaseExe
       - name: Stage Windows installer
         shell: pwsh
         run: |
