@@ -2,6 +2,8 @@ package com.astro.client
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -11,14 +13,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import java.awt.Desktop
+import java.net.URI
 import com.astro.core.ClientPackageInstaller
 import com.astro.core.LauncherDataDirectory
 import com.astro.core.ModrinthApi
+import com.astro.core.MicrosoftMinecraftAuthenticator
 import com.astro.core.ProfileStorageLayout
 import com.astro.core.VanillaVersionCatalog
 import com.astro.core.VanillaVersionInstaller
@@ -36,6 +45,7 @@ private val background = Color(0xFF090B18)
 private val surface = Color(0xFF14182B)
 private val accent = Color(0xFF9B78FF)
 private val muted = Color(0xFF9BA3BC)
+private val galaxyBlue = Color(0xFF65A7FF)
 
 private enum class Destination(val label: String, val glyph: String) {
     HOME("Home", "⌂"), MODS("Mods", "✦"), MODPACKS("Modpacks", "▦"),
@@ -43,7 +53,7 @@ private enum class Destination(val label: String, val glyph: String) {
 }
 
 fun main() = application {
-    Window(onCloseRequest = ::exitApplication, title = "Astro Launcher") {
+    Window(onCloseRequest = ::exitApplication, title = "Astro Launcher 0.3.0") {
         MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = background, surface = surface)) {
             LauncherApp()
         }
@@ -58,6 +68,12 @@ private fun LauncherApp() {
     val installationMessages = remember { mutableStateMapOf<String, String>() }
     val scope = rememberCoroutineScope()
     val packageInstaller = remember { ClientPackageInstaller() }
+    val authenticator = remember { MicrosoftMinecraftAuthenticator() }
+    var microsoftClientId by remember { mutableStateOf(System.getenv("ASTRO_MICROSOFT_CLIENT_ID").orEmpty()) }
+    var minecraftAccount by remember { mutableStateOf<MicrosoftMinecraftAuthenticator.MinecraftAccount?>(null) }
+    var accountMessage by remember { mutableStateOf("Sign in with Microsoft to verify Minecraft: Java Edition ownership.") }
+    var signingIn by remember { mutableStateOf(false) }
+    var deviceChallenge by remember { mutableStateOf<MicrosoftMinecraftAuthenticator.DeviceChallenge?>(null) }
     val vanillaCatalog = remember { VanillaVersionCatalog() }
     val vanillaInstaller = remember { VanillaVersionInstaller(vanillaCatalog) }
     val vanillaVersions = remember { mutableStateListOf<VanillaRelease>() }
@@ -78,16 +94,30 @@ private fun LauncherApp() {
             }
         }
     }
-    Row(Modifier.fillMaxSize().background(background)) {
-        Column(Modifier.width(226.dp).fillMaxHeight().background(Color(0xFF0D1020)).padding(20.dp)) {
-            Text("✦ ASTRO", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
-            Text("YOUR MINECRAFT. YOUR UNIVERSE.", color = muted, fontSize = 9.sp, letterSpacing = 1.sp)
-            Spacer(Modifier.height(38.dp))
+    Box(Modifier.fillMaxSize()) {
+      Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.linearGradient(listOf(Color(0xFF0A1022), Color(0xFF14112E), Color(0xFF091728))))
+        drawCircle(Color(0x206C49CB), radius = size.minDimension * 0.30f, center = Offset(size.width * 0.87f, size.height * 0.08f))
+        drawCircle(Color(0x183A84DC), radius = size.minDimension * 0.23f, center = Offset(size.width * 0.71f, size.height * 0.89f))
+        val stars = listOf(Offset(.10f, .12f), Offset(.32f, .21f), Offset(.72f, .15f), Offset(.92f, .37f), Offset(.58f, .62f), Offset(.84f, .79f), Offset(.17f, .83f), Offset(.43f, .94f))
+        stars.forEachIndexed { index, point -> drawCircle(Color.White.copy(alpha = if (index % 2 == 0) .45f else .24f), radius = if (index % 3 == 0) 2.2f else 1.2f, center = Offset(point.x * size.width, point.y * size.height)) }
+      }
+      Row(Modifier.fillMaxSize()) {
+        Column(Modifier.width(226.dp).fillMaxHeight().background(Color(0xDD0A0E1D)).padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Image(painterResource("astro-icon.png"), contentDescription = "Astro Client logo", modifier = Modifier.size(42.dp))
+                Column {
+                    Text("ASTRO", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    Text("CLIENT", color = galaxyBlue, fontSize = 9.sp, letterSpacing = 3.sp)
+                }
+            }
+            Text("YOUR MINECRAFT. YOUR UNIVERSE.", color = muted, fontSize = 8.sp, letterSpacing = 0.6.sp)
+            Spacer(Modifier.height(34.dp))
             Destination.entries.forEach { destination ->
                 NavigationItem(destination, selected == destination) { selected = destination }
             }
             Spacer(Modifier.weight(1f))
-            Text("ASTRO CLIENT  •  FOUNDATION", color = muted, fontSize = 9.sp)
+            Text("PRE-RELEASE  •  0.3.0", color = galaxyBlue, fontSize = 9.sp, letterSpacing = 1.sp)
         }
         AnimatedContent(selected, modifier = Modifier.fillMaxSize(), label = "destination") { destination ->
             Screen(
@@ -101,6 +131,41 @@ private fun LauncherApp() {
                 vanillaCatalogMessage,
                 vanillaDownloadMessages,
                 addAstroToVanilla,
+                microsoftClientId,
+                minecraftAccount,
+                accountMessage,
+                signingIn,
+                deviceChallenge,
+                onMicrosoftClientIdChange = { microsoftClientId = it },
+                onBeginMicrosoftSignIn = {
+                    if (signingIn) return@Screen
+                    signingIn = true
+                    accountMessage = "Requesting a secure Microsoft device sign-in code…"
+                    scope.launch {
+                        try {
+                            val challenge = withContext(Dispatchers.IO) { authenticator.beginDeviceLogin(microsoftClientId.trim()) }
+                            deviceChallenge = challenge
+                            accountMessage = "Enter code ${challenge.userCode} at ${challenge.verificationUri}. Complete the sign-in in your browser."
+                            try { if (Desktop.isDesktopSupported()) Desktop.getDesktop().browse(URI(challenge.verificationUri)) } catch (_: Exception) { accountMessage += " Open the address above manually." }
+                            val signedIn = withContext(Dispatchers.IO) {
+                                authenticator.finishDeviceLogin(challenge) { status -> scope.launch(Dispatchers.Main) { accountMessage = status } }
+                            }
+                            minecraftAccount = signedIn
+                            deviceChallenge = null
+                            accountMessage = "Signed in as ${signedIn.username}. Minecraft: Java Edition ownership verified."
+                        } catch (error: Exception) {
+                            deviceChallenge = null
+                            accountMessage = error.message ?: "Microsoft sign-in failed."
+                        } finally {
+                            signingIn = false
+                        }
+                    }
+                },
+                onMicrosoftSignOut = {
+                    minecraftAccount = null
+                    deviceChallenge = null
+                    accountMessage = "Signed out. The session token was cleared from memory."
+                },
                 onProfileChange = { profile = it },
                 onDownloadVanilla = { release, addAstro ->
                     if (vanillaDownloadMessages[release.id]?.startsWith("Downloading") != true) {
@@ -145,7 +210,8 @@ private fun LauncherApp() {
                     }
                 },
             )
-        }
+      }
+    }
     }
 }
 
@@ -162,16 +228,16 @@ private fun NavigationItem(destination: Destination, active: Boolean, onClick: (
 }
 
 @Composable
-private fun Screen(destination: Destination, selectedProfile: ClientProfile, installationStatus: InstallationStatus, installationStatuses: Map<String, InstallationStatus>, installationMessage: String?, vanillaVersions: List<VanillaRelease>, vanillaLoading: Boolean, vanillaCatalogMessage: String?, vanillaDownloadMessages: Map<String, String>, addAstroToVanilla: MutableMap<String, Boolean>, onProfileChange: (ClientProfile) -> Unit, onInstallPackage: (ClientProfile) -> Unit, onDownloadVanilla: (VanillaRelease, Boolean) -> Unit) {
+private fun Screen(destination: Destination, selectedProfile: ClientProfile, installationStatus: InstallationStatus, installationStatuses: Map<String, InstallationStatus>, installationMessage: String?, vanillaVersions: List<VanillaRelease>, vanillaLoading: Boolean, vanillaCatalogMessage: String?, vanillaDownloadMessages: Map<String, String>, addAstroToVanilla: MutableMap<String, Boolean>, microsoftClientId: String, minecraftAccount: MicrosoftMinecraftAuthenticator.MinecraftAccount?, accountMessage: String, signingIn: Boolean, deviceChallenge: MicrosoftMinecraftAuthenticator.DeviceChallenge?, onMicrosoftClientIdChange: (String) -> Unit, onBeginMicrosoftSignIn: () -> Unit, onMicrosoftSignOut: () -> Unit, onProfileChange: (ClientProfile) -> Unit, onInstallPackage: (ClientProfile) -> Unit, onDownloadVanilla: (VanillaRelease, Boolean) -> Unit) {
     Column(Modifier.fillMaxSize().padding(34.dp)) {
         Text(destination.label.uppercase(), color = muted, fontSize = 11.sp, letterSpacing = 2.sp)
         Spacer(Modifier.height(24.dp))
         when (destination) {
             Destination.HOME -> HomeScreen(selectedProfile, installationStatus, installationMessage, onProfileChange, onInstallPackage)
-            Destination.MODS -> ModrinthScreen(selectedProfile)
-            Destination.MODPACKS -> PlaceholderScreen("Modpacks", "Browse curated modpacks and prepare a profile installation.", "Modpack browsing is not connected yet.")
+            Destination.MODS -> ModrinthScreen(selectedProfile, isModpack = false)
+            Destination.MODPACKS -> ModrinthScreen(selectedProfile, isModpack = true)
             Destination.VERSIONS -> VersionsScreen(selectedProfile, installationStatuses, vanillaVersions, vanillaLoading, vanillaCatalogMessage, vanillaDownloadMessages, addAstroToVanilla, onProfileChange, onDownloadVanilla)
-            Destination.ACCOUNTS -> PlaceholderScreen("Accounts", "Manage game accounts after secure Microsoft sign-in is implemented.", "No account is signed in.")
+            Destination.ACCOUNTS -> AccountsScreen(microsoftClientId, minecraftAccount, accountMessage, signingIn, deviceChallenge, onMicrosoftClientIdChange, onBeginMicrosoftSignIn, onMicrosoftSignOut)
             Destination.SETTINGS -> PlaceholderScreen("Launcher settings", "Configure memory, Java, resolution, game directory, theme, and language.", "Settings storage is not implemented yet.")
         }
     }
@@ -179,10 +245,22 @@ private fun Screen(destination: Destination, selectedProfile: ClientProfile, ins
 
 @Composable
 private fun HomeScreen(profile: ClientProfile, installationStatus: InstallationStatus, installationMessage: String?, onProfileChange: (ClientProfile) -> Unit, onInstallPackage: (ClientProfile) -> Unit) {
-    Text("Your Minecraft. Your Universe.", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-    Text("A new home for your Minecraft worlds.", color = muted, fontSize = 14.sp)
-    Spacer(Modifier.height(28.dp))
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xD91A2040)), shape = RoundedCornerShape(24.dp)) {
+      Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF241846), Color(0xFF122D4B), Color(0xFF151A32))), RoundedCornerShape(24.dp))) {
+        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+          Image(painterResource("astro-logo.png"), contentDescription = "Astro Client — Your Minecraft. Your Universe.", modifier = Modifier.size(190.dp), contentScale = ContentScale.Fit)
+          Column {
+            Text("ASTRO LAUNCHER  /  PRE-RELEASE 0.3.0", color = galaxyBlue, fontSize = 10.sp, letterSpacing = 1.3.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("A universe of your own.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+            Text("Choose your client and shape your next Minecraft session.", color = muted, fontSize = 14.sp)
+          }
+        }
+      }
+    }
+    Spacer(Modifier.height(18.dp))
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xE613192B)), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(24.dp)) {
             Text("SELECTED PROFILE", color = muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
             Spacer(Modifier.height(8.dp))
@@ -202,12 +280,12 @@ private fun HomeScreen(profile: ClientProfile, installationStatus: InstallationS
                 enabled = installationStatus != InstallationStatus.DOWNLOADING_PACKAGE,
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text(if (installationStatus == InstallationStatus.DOWNLOADING_PACKAGE) "DOWNLOADING..." else "DOWNLOAD ASTRO CLIENT PACKAGE")
+                Text(if (installationStatus == InstallationStatus.DOWNLOADING_PACKAGE) "DOWNLOADING..." else "GET ${profile.name.uppercase()}")
             }
             installationMessage?.let { Text(it, color = if (installationStatus == InstallationStatus.FAILED) Color(0xFFFF8B9C) else muted, fontSize = 11.sp) }
             Spacer(Modifier.height(14.dp))
             Button(onClick = {}, enabled = false, modifier = Modifier.height(48.dp), shape = RoundedCornerShape(12.dp)) {
-                Text("PLAY  •  GAME INSTALL / SIGN-IN NOT READY", fontWeight = FontWeight.Bold)
+                Text("PLAY  •  GAME INSTALLATION NOT READY", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -280,24 +358,79 @@ private fun PlaceholderScreen(title: String, description: String, status: String
 }
 
 @Composable
-private fun ColumnScope.ModrinthScreen(profile: ClientProfile) {
+private fun AccountsScreen(
+    clientId: String,
+    account: MicrosoftMinecraftAuthenticator.MinecraftAccount?,
+    message: String,
+    signingIn: Boolean,
+    challenge: MicrosoftMinecraftAuthenticator.DeviceChallenge?,
+    onClientIdChange: (String) -> Unit,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    Text("Microsoft account", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+    Text("Sign in securely and verify Minecraft: Java Edition ownership.", color = muted)
+    Spacer(Modifier.height(18.dp))
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xE613192B)), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (account == null) {
+                Text("Connect your Microsoft account", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Astro uses Microsoft's device-code sign-in, then checks Xbox and Minecraft services. Your password is entered only on Microsoft's site.", color = muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = clientId,
+                    onValueChange = { onClientIdChange(it.take(80)) },
+                    label = { Text("Microsoft app client ID") },
+                    placeholder = { Text("00000000-0000-0000-0000-000000000000") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Setup: create a Microsoft Entra app registration for personal Microsoft accounts, enable public client/device-code flow, and enter its Application (client) ID. Do not enter a client secret.", color = muted, fontSize = 11.sp)
+                Button(onClick = onSignIn, enabled = !signingIn && clientId.isNotBlank(), shape = RoundedCornerShape(12.dp)) {
+                    Text(if (signingIn) "WAITING FOR MICROSOFT…" else "SIGN IN WITH MICROSOFT")
+                }
+                challenge?.let {
+                    Text("Your sign-in code", color = muted, fontSize = 11.sp)
+                    Text(it.userCode, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                    Text(it.verificationUri, color = galaxyBlue, fontSize = 13.sp)
+                }
+            } else {
+                Text("Signed in", color = galaxyBlue, fontSize = 11.sp, letterSpacing = 1.4.sp)
+                Text(account.username, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("Minecraft profile ID: ${account.uuid}", color = muted, fontSize = 11.sp)
+                Text("Minecraft: Java Edition ownership verified for this session.", color = Color(0xFF91E5C0), fontSize = 12.sp)
+                OutlinedButton(onClick = onSignOut) { Text("Sign out") }
+            }
+            Text(message, color = if (message.contains("failed", ignoreCase = true) || message.contains("expired", ignoreCase = true) || message.contains("does not", ignoreCase = true)) Color(0xFFFF8B9C) else muted, fontSize = 11.sp)
+            Text("The session token stays in memory and is cleared when you sign out or close Astro Launcher. No password or token is saved in launcher config files.", color = muted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.ModrinthScreen(profile: ClientProfile, isModpack: Boolean) {
     val api = remember { ModrinthApi() }
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Search Modrinth for mods compatible with ${profile.loader.displayName} ${profile.minecraftVersion}.") }
+    var message by remember { mutableStateOf(if (isModpack) "Browse Modrinth modpacks for Minecraft ${profile.minecraftVersion}." else "Search Modrinth for mods compatible with ${profile.loader.displayName} ${profile.minecraftVersion}.") }
     val results = remember { mutableStateListOf<ModrinthProject>() }
     var selectedProject by remember { mutableStateOf<ModrinthProject?>(null) }
     var selectedVersion by remember { mutableStateOf<ModrinthModVersion?>(null) }
+    LaunchedEffect(profile.id) {
+        results.clear()
+        selectedProject = null
+        selectedVersion = null
+        message = if (isModpack) "Browse Modrinth modpacks for Minecraft ${profile.minecraftVersion}." else "Search Modrinth for mods compatible with ${profile.loader.displayName} ${profile.minecraftVersion}."
+    }
 
-    Text("Modrinth mods", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-    Text("Compatible with ${profile.name} • ${profile.loader.displayName} ${profile.minecraftVersion}", color = muted)
+    Text(if (isModpack) "Modrinth modpacks" else "Modrinth mods", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+    Text(if (isModpack) "Browse modpacks for ${profile.name} • Minecraft ${profile.minecraftVersion}" else "Compatible with ${profile.name} • ${profile.loader.displayName} ${profile.minecraftVersion}", color = muted)
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it.take(100) },
-            label = { Text("Search mods") },
+            label = { Text(if (isModpack) "Search modpacks" else "Search mods") },
             singleLine = true,
             modifier = Modifier.weight(1f),
         )
@@ -307,7 +440,7 @@ private fun ColumnScope.ModrinthScreen(profile: ClientProfile) {
             selectedVersion = null
             scope.launch {
                 try {
-                    val found = withContext(Dispatchers.IO) { api.searchMods(query.trim(), profile) }
+                    val found = withContext(Dispatchers.IO) { if (isModpack) api.searchModpacks(query.trim(), profile) else api.searchMods(query.trim(), profile) }
                     results.clear()
                     results.addAll(found)
                     message = if (found.isEmpty()) "No compatible projects found." else "Found ${found.size} compatible projects."
@@ -330,8 +463,8 @@ private fun ColumnScope.ModrinthScreen(profile: ClientProfile) {
                     busy = true
                     scope.launch {
                         try {
-                            selectedVersion = withContext(Dispatchers.IO) { api.latestCompatibleVersion(project, profile) }
-                            message = if (selectedVersion == null) "No compatible release is available for this profile." else "Compatible release selected. Review its license before installing."
+                            selectedVersion = if (isModpack) null else withContext(Dispatchers.IO) { api.latestCompatibleVersion(project, profile) }
+                            message = if (isModpack) "Modpack found. Direct modpack import is not implemented yet; use this view to browse compatible packs." else if (selectedVersion == null) "No compatible release is available for this profile." else "Compatible release selected. Review its license before installing."
                         } catch (error: Exception) {
                             message = "Could not load compatible release: ${error.message ?: error.javaClass.simpleName}"
                         } finally {
@@ -355,15 +488,19 @@ private fun ColumnScope.ModrinthScreen(profile: ClientProfile) {
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.padding(14.dp)) {
                 Text(project.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("Project: ${project.slug} • ${project.iconUrl?.let { "Icon available" } ?: "No icon"}", color = muted, fontSize = 11.sp)
-                Text(
-                    selectedVersion?.let { "Version ${it.versionNumber} • License ${it.license} • ${it.loaders.joinToString()}" }
-                        ?: "${if (busy) "Checking compatibility…" else "No compatible version selected"}",
-                    color = accent,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(enabled = !busy && selectedVersion != null, onClick = {
+                Text("Modrinth project: ${project.slug} • ${project.downloads} downloads", color = muted, fontSize = 11.sp)
+                Text(project.description, color = muted, fontSize = 12.sp, maxLines = 4)
+                if (isModpack) {
+                    Text("Modpack profile import is not available yet.", color = accent, fontSize = 12.sp)
+                } else {
+                    Text(
+                        selectedVersion?.let { "Version ${it.versionNumber} • License ${it.license} • ${it.loaders.joinToString()} • ${(it.fileSize / (1024 * 1024)).coerceAtLeast(1)} MB" }
+                            ?: "${if (busy) "Checking compatibility…" else "No compatible version selected"}",
+                        color = accent,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(enabled = !busy && selectedVersion != null, onClick = {
                     val version = selectedVersion ?: return@Button
                     busy = true
                     scope.launch {
@@ -377,7 +514,8 @@ private fun ColumnScope.ModrinthScreen(profile: ClientProfile) {
                             busy = false
                         }
                     }
-                }) { Text("Install compatible mod") }
+                    }) { Text("Install compatible mod") }
+                }
             }
         }
     }

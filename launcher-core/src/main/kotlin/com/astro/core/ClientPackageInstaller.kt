@@ -85,6 +85,6 @@ class ClientPackageInstaller(
     private companion object {
         val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
         const val MAX_PACKAGE_BYTES = 100L * 1024L * 1024L
-        const val CLIENT_RELEASE_TAG = "launcher-v0.2.1"
+        const val CLIENT_RELEASE_TAG = "launcher-v0.3.0"
     }
 }

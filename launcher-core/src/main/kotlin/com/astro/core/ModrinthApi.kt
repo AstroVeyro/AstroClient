@@ -25,9 +25,19 @@ class ModrinthApi(
         .connectTimeout(Duration.ofSeconds(20))
         .build(),
 ) {
-    fun searchMods(query: String, profile: ClientProfile): List<ModrinthProject> {
+    fun searchMods(query: String, profile: ClientProfile): List<ModrinthProject> = searchProjects(query, profile, "mod")
+
+    /** Finds Modrinth modpacks for the active Minecraft version. */
+    fun searchModpacks(query: String, profile: ClientProfile): List<ModrinthProject> = searchProjects(query, profile, "modpack")
+
+    private fun searchProjects(query: String, profile: ClientProfile, projectType: String): List<ModrinthProject> {
         require(query.length <= MAX_QUERY_LENGTH) { "Search text is too long." }
-        val facets = "[[\"project_type:mod\"],[\"versions:${profile.minecraftVersion}\"],[\"categories:${profile.loader.displayName.lowercase()}\"]]"
+        require(projectType == "mod" || projectType == "modpack") { "Unsupported Modrinth project type." }
+        val facets = if (projectType == "mod") {
+            "[[\"project_type:mod\"],[\"versions:${profile.minecraftVersion}\"],[\"categories:${profile.loader.displayName.lowercase()}\"]]"
+        } else {
+            "[[\"project_type:modpack\"],[\"versions:${profile.minecraftVersion}\"]]"
+        }
         val url = "$API/search?query=${encode(query)}&facets=${encode(facets)}&limit=20&index=relevance"
         val hits = getJson(url).getAsJsonArray("hits") ?: return emptyList()
         return hits.mapNotNull { item ->
@@ -233,7 +243,7 @@ class ModrinthApi(
 
     companion object {
         private const val API = "https://api.modrinth.com/v2"
-        private const val USER_AGENT = "AstroVeyro/AstroClient/0.2.1 (https://github.com/AstroVeyro/AstroClient)"
+        private const val USER_AGENT = "AstroVeyro/AstroClient/0.3.0 (https://github.com/AstroVeyro/AstroClient)"
         private const val MODRINTH_CDN_HOST = "cdn.modrinth.com"
         private const val MAX_QUERY_LENGTH = 100
         private const val MAX_MOD_BYTES = 100L * 1024L * 1024L

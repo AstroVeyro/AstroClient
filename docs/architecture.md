@@ -26,13 +26,13 @@ The root Gradle build owns the JVM launcher only. Its Compose Desktop UI depends
 - `shared/models`: profile and installation status types independent of Minecraft runtime APIs.
 - `shared/theme`: shared palette values.
 
-The six routes are Home, Mods, Modpacks, Versions, Accounts, and Settings. Unimplemented routes state their status. Microsoft sign-in must use a supported OAuth flow and secure OS credential storage; the foundation does not claim to authenticate. Modrinth work should use its official API, confirm loader and game-version compatibility, validate downloaded content, and honor project licensing. Minecraft game files must come from an authorized installation flow and must not be redistributed.
+The six routes are Home, Mods, Modpacks, Versions, Accounts, and Settings. Unimplemented routes state their status. Microsoft sign-in uses a public-client device-code flow, then Xbox Live, XSTS, and Minecraft Services. It checks Java Edition entitlements and profile data. The Microsoft client ID is supplied by the app owner; the current session token exists only in memory and is cleared on sign-out or app exit. Modrinth work should use its official API, confirm loader and game-version compatibility, validate downloaded content, and honor project licensing. Minecraft game files must come from an authorized installation flow and must not be redistributed.
 
 ## Automated client builds
 
 `.github/workflows/build-client-packages.yml` builds Astro Stabile and Astro Bedwars independently on GitHub Actions using their matching Java and Gradle versions. The launcher release workflow also builds both JARs, publishes their SHA-256 files, and attaches the assets alongside Windows/Linux packages. These packages contain Astro client code only; they do not contain Minecraft game files.
 
-The Versions screen lists vanilla releases from Mojang's official manifest and downloads their client JARs separately from Astro packages. The current launcher does not yet download all runtime libraries/assets or provide Microsoft sign-in, so vanilla versions cannot yet be launched from Astro Launcher.
+The Versions screen lists vanilla releases from Mojang's official manifest and downloads their client JARs separately from Astro packages. The launcher has Microsoft device-code sign-in and checks account ownership, but it does not yet download all game runtime libraries/assets or launch Minecraft. Vanilla versions cannot yet be launched from Astro Launcher.
 
 ## Download boundaries
 
@@ -42,7 +42,7 @@ The Versions screen lists vanilla releases from Mojang's official manifest and d
 
 ## Modrinth integration
 
-`ModrinthApi` uses the official v2 API with an identifying User-Agent. Search facets constrain results to the active profile's loader and Minecraft version. Installation resolves required project/version dependencies, rejects declared incompatible projects, validates JAR file names and HTTPS URLs, then checks the Modrinth SHA-512 before atomically placing each JAR in the selected profile's mods directory. Project licenses are displayed before the user installs a project. Optional dependencies are not added automatically.
+`ModrinthApi` uses the official v2 API with an identifying User-Agent. Mod search facets constrain results to the active profile's loader and Minecraft version. Modpack search uses its project type and game-version facets; profile import is not implemented. Installation resolves required project/version dependencies, rejects declared incompatible projects, validates JAR file names and HTTPS URLs, then checks the Modrinth SHA-512 before atomically placing each JAR in the selected profile's mods directory. Project licenses are displayed before the user installs a project. Optional dependencies are not added automatically.
 
 ## In-game watermark
 
@@ -50,3 +50,11 @@ Astro Bedwars and Astro Stabile render the Astro star mark next to the local use
 # Desktop distribution
 
 Astro Launcher is packaged for Windows and Linux only. Compose's native distribution configuration creates a Windows EXE and Linux application image; GitHub Actions wraps the Linux image as an AppImage and Flatpak bundle. The app image includes its Java runtime. The Flatpak manifest grants network access for metadata and package downloads, graphics/display access for Compose Desktop, and a profile-owned application data folder. Platform data roots are selected by `LauncherDataDirectory`; each named client still has separate profile subdirectories. macOS distribution is intentionally not configured.
+
+## Microsoft sign-in
+
+`MicrosoftMinecraftAuthenticator` performs OAuth device-code polling and the Xbox Live → XSTS → Minecraft Services exchange. It confirms one of the Java Edition entitlement names (`product_minecraft` or `game_minecraft`) before returning a Minecraft profile. It does not save credentials. The app owner must register a public client that permits personal Microsoft accounts and provide its client ID through the Accounts screen or `ASTRO_MICROSOFT_CLIENT_ID`.
+
+## In-game widgets
+
+The Minecraft modules remain independent. Each writes a sample HUD config on first launch and reads widget booleans from that client's game directory. The widgets are original Astro implementations and do not bundle third-party client code or assets.

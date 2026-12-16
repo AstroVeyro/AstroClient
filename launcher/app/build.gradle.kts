@@ -19,7 +19,7 @@ compose.desktop {
         mainClass = "com.astro.client.MainKt"
         nativeDistributions {
             packageName = "Astro Launcher"
-            packageVersion = "0.2.1"
+            packageVersion = "0.3.0"
             // Compose's jlink analysis can miss modules referenced by launcher-core.
             includeAllModules = true
             // CI creates the Windows EXE and Linux app image used for AppImage and Flatpak.
