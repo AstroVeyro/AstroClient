@@ -47,7 +47,7 @@ To install a downloaded Flatpak bundle from a terminal:
 flatpak install --user --bundle AstroLauncher-Linux-x86_64.flatpak
 ```
 
-The build workflow publishes Astro Launcher packages and both Astro client JARs as GitHub Release assets. The 0.2.0 release is tagged `launcher-v0.2.0`; later releases use a new `launcher-v*` tag.
+The build workflow publishes Astro Launcher packages and both Astro client JARs as GitHub Release assets. The 0.2.1 release is tagged `launcher-v0.2.1`; later releases use a new `launcher-v*` tag.
 
 Build Astro Stabile independently:
 

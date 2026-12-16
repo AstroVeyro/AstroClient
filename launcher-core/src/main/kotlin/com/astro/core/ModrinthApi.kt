@@ -233,7 +233,7 @@ class ModrinthApi(
 
     companion object {
         private const val API = "https://api.modrinth.com/v2"
-        private const val USER_AGENT = "AstroVeyro/AstroClient/0.2.0 (https://github.com/AstroVeyro/AstroClient)"
+        private const val USER_AGENT = "AstroVeyro/AstroClient/0.2.1 (https://github.com/AstroVeyro/AstroClient)"
         private const val MODRINTH_CDN_HOST = "cdn.modrinth.com"
         private const val MAX_QUERY_LENGTH = 100
         private const val MAX_MOD_BYTES = 100L * 1024L * 1024L

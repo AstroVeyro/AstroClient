@@ -76,6 +76,27 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool.AppImage"
           mkdir -p dist/linux
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$RUNNER_TEMP/appimagetool.AppImage" "$appdir" "$RUNNER_TEMP/AstroLauncher-Linux-x86_64.AppImage"
+          runtime_java="$appdir/lib/runtime/bin/java"
+          if [[ ! -x "$runtime_java" ]] || ! "$runtime_java" --list-modules | grep -q '^java.net.http@'; then
+            echo 'The packaged Java runtime does not include java.net.http.' >&2
+            exit 1
+          fi
+          if ! command -v xvfb-run >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb
+          fi
+          set +e
+          timeout --signal=TERM 15s xvfb-run -a "$appdir/bin/Astro Launcher" > "$RUNNER_TEMP/astro-launcher-smoke.log" 2>&1
+          smoke_status=$?
+          set -e
+          if grep -q 'ClassNotFoundException: java.net.http.HttpClient' "$RUNNER_TEMP/astro-launcher-smoke.log"; then
+            cat "$RUNNER_TEMP/astro-launcher-smoke.log"
+            exit 1
+          fi
+          if [[ "$smoke_status" -ne 0 && "$smoke_status" -ne 124 && "$smoke_status" -ne 143 ]]; then
+            cat "$RUNNER_TEMP/astro-launcher-smoke.log"
+            exit "$smoke_status"
+          fi
           mv "$RUNNER_TEMP/AstroLauncher-Linux-x86_64.AppImage" dist/linux/
           tar -C "$RUNNER_TEMP" -czf dist/linux/astro-appdir.tar.gz astro-appdir
       - uses: actions/upload-artifact@v4
@@ -196,12 +217,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if ! gh release view launcher-v0.2.0 >/dev/null 2>&1; then
-            gh release create launcher-v0.2.0 dist/*/* dist/SHA256SUMS \
-              --title 'Astro Launcher 0.2.0' \
-              --notes 'Astro Launcher 0.2.0 adds Modrinth browsing and installs, optional compatible Astro client package staging for matching vanilla releases, and in-game Astro watermarks. Includes Windows and Linux packages plus both client JARs. No macOS package is provided.'
+          if ! gh release view launcher-v0.2.1 >/dev/null 2>&1; then
+            gh release create launcher-v0.2.1 dist/*/* dist/SHA256SUMS \
+              --title 'Astro Launcher 0.2.1' \
+              --notes 'Astro Launcher 0.2.1 fixes the bundled Java HTTP module required by Modrinth and version downloads. Includes Windows and Linux packages plus both Astro client JARs. No macOS package is provided.'
           else
-            gh release upload launcher-v0.2.0 dist/*/* dist/SHA256SUMS --clobber
+            gh release upload launcher-v0.2.1 dist/*/* dist/SHA256SUMS --clobber
           fi
       - name: Publish tagged package release
         if: startsWith(github.ref, 'refs/tags/launcher-v')
