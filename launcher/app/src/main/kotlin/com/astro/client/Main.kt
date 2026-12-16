@@ -280,7 +280,7 @@ private fun PlaceholderScreen(title: String, description: String, status: String
 }
 
 @Composable
-private fun ModrinthScreen(profile: ClientProfile) {
+private fun ColumnScope.ModrinthScreen(profile: ClientProfile) {
     val api = remember { ModrinthApi() }
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
